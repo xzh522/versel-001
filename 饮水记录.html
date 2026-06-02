@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>饮水追踪 💧</title>
+<style>
+:root {
+  --p: #0EA5E9; --pl: #E0F2FE; --pd: #0284C7;
+  --bg: #F0F9FF; --s: #fff; --t: #0C4A6E; --ts: #64748B; --b: #E2E8F0;
+  --r: 12px; --rr: 18px;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif;
+}
+.skin-sunset { --p: #F97316; --pl: #FED7AA; --pd: #EA580C; --bg: #FFF7ED; --t: #431407; --ts: #9A3412; --b: #FED7AA; }
+.skin-forest { --p: #10B981; --pl: #D1FAE5; --pd: #059669; --bg: #ECFDF5; --t: #064E3B; --ts: #065F46; --b: #A7F3D0; }
+.skin-midnight { --p: #6366F1; --pl: #312E81; --pd: #818CF8; --bg: #0F172A; --s: #1E293B; --t: #E2E8F0; --ts: #94A3B8; --b: #334155; }
+.skin-ocean { --p: #6366F1; --pl: #E0E7FF; --pd: #4F46E5; --bg: #EEF2FF; --t: #1E1B4B; --ts: #3730A3; --b: #C7D2FE; }
+
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:var(--font); background:var(--bg); color:var(--t); -webkit-font-smoothing:antialiased; min-height:100vh; transition:background .3s,color .3s; }
+#app { max-width:460px; margin:0 auto; min-height:100vh; background:var(--s); position:relative; overflow:hidden; }
+.page { display:none; padding:20px 20px 90px; }
+.page.active { display:block; animation:fadeUp .35s ease-out; }
+
+@keyframes fadeUp { from{opacity:0;transform:translateY(14px)} to{opacity:1;transform:translateY(0)} }
+@keyframes fadeIn { from{opacity:0} to{opacity:1} }
+@keyframes breathe { 0%,100%{transform:scale(1)} 50%{transform:scale(1.06)} }
+@keyframes slideDown { from{opacity:0;transform:translateY(-30px)} to{opacity:1;transform:translateY(0)} }
+@keyframes toastIn { from{opacity:0;transform:translateY(-80px)} to{opacity:1;transform:translateY(0)} }
+@keyframes popIn { from{opacity:0;transform:scale(.8)} to{opacity:1;transform:scale(1)} }
+.anim-up { animation:fadeUp .4s ease-out forwards; }
+
+/* Splash */
+#splash-screen { position:fixed;inset:0;z-index:9999;background:linear-gradient(135deg,#E0F2FE,#BAE6FD 30%,#7DD3FC 70%,#38BDF8);display:flex;flex-direction:column;align-items:center;justify-content:center;transition:opacity .5s; }
+#splash-screen.hide { opacity:0; pointer-events:none; }
+
+/* Inputs */
+input,select,textarea { font-family:var(--font); width:100%; padding:12px 16px; border-radius:var(--r); border:1px solid var(--b); font-size:15px; background:var(--s); color:var(--t); outline:none; transition:border-color .2s; }
+input:focus,select:focus { border-color:var(--p); }
+label { font-size:12px; font-weight:600; color:var(--ts); margin-bottom:5px; display:block; text-transform:uppercase; letter-spacing:.5px; }
+.btn { width:100%; padding:14px; border-radius:var(--rr); border:none; font-size:16px; font-weight:700; cursor:pointer; transition:all .15s; }
+.btn:active { transform:scale(.97); }
+.btn-primary { background:var(--p); color:#fff; }
+.btn-ghost { background:transparent; color:var(--p); border:1px solid var(--p); }
+.btn-danger { background:#FEF2F2; color:#DC2626; border:1px solid #FCA5A5; }
+.btn-sm { padding:8px 16px; font-size:13px; border-radius:20px; width:auto; }
+.btn:disabled { opacity:.5; pointer-events:none; }
+.card { padding:16px; border-radius:16px; background:var(--s); border:1px solid var(--b); }
+.chip { display:inline-flex; align-items:center; gap:4px; padding:4px 10px; border-radius:20px; font-size:11px; font-weight:600; background:var(--pl); color:var(--pd); }
+
+/* Bottom Nav */
+#bottom-nav { position:fixed; bottom:0; left:50%; transform:translateX(-50%); width:100%; max-width:460px; background:var(--s); border-top:1px solid var(--b); display:flex; justify-content:space-around; padding:6px 0 env(safe-area-inset-bottom,6px); z-index:100; backdrop-filter:blur(10px); }
+#bottom-nav button { display:flex; flex-direction:column; align-items:center; gap:2px; padding:6px 14px; border:none; background:none; cursor:pointer; opacity:.45; font-size:10px; font-weight:400; color:var(--t); transition:opacity .2s; }
+#bottom-nav button.active { opacity:1; font-weight:600; }
+#bottom-nav button span:first-child { font-size:22px; }
+
+/* Progress ring */
+.ring-container { position:relative; display:inline-flex; align-items:center; justify-content:center; }
+.ring-container svg { transform:rotate(-90deg); }
+.ring-bg { fill:none; stroke:var(--b); }
+.ring-fg { fill:none; stroke:var(--p); stroke-linecap:round; transition:stroke-dashoffset .6s ease-out; }
+.ring-done { stroke:#10B981; }
+
+/* Toast */
+#toast-container { position:fixed; top:16px; left:50%; transform:translateX(-50%); z-index:9998; display:flex; flex-direction:column; gap:8px; pointer-events:none; }
+.toast { padding:12px 24px; border-radius:var(--r); color:#fff; font-size:14px; font-weight:500; box-shadow:0 4px 16px rgba(0,0,0,.15); cursor:pointer; white-space:nowrap; animation:toastIn .4s ease-out; pointer-events:auto; }
+.toast-success { background:#10B981; }
+.toast-error { background:#EF4444; }
+.toast-info { background:var(--p); }
+
+/* Medal toast */
+.medal-popup { position:fixed; top:0; left:0; right:0; z-index:1001; display:flex; justify-content:center; padding:12px 20px; transform:translateY(-120px); opacity:0; transition:transform .5s cubic-bezier(.175,.885,.32,1.275),opacity .3s; pointer-events:none; }
+.medal-popup.show { transform:translateY(0); opacity:1; }
+.medal-popup-inner { background:linear-gradient(135deg,#FFD700,#FFA500); color:#fff; padding:16px 24px; border-radius:20px; box-shadow:0 8px 32px rgba(255,165,0,.4); display:flex; align-items:center; gap:12px; cursor:pointer; pointer-events:auto; }
+
+/* Grids */
+.grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+.grid4 { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+
+/* Step indicator */
+.steps { display:flex; gap:8px; justify-content:center; margin-top:16px; }
+.step-dot { width:32px; height:4px; border-radius:2px; background:var(--b); transition:background .3s; }
+.step-dot.on { background:var(--p); }
+
+/* Skin preview */
+.skin-preview { height:80px; border-radius:var(--r); display:flex; align-items:center; justify-content:center; position:relative; }
+.skin-badge { position:absolute; top:8px; right:8px; padding:3px 10px; border-radius:12px; font-size:11px; font-weight:700; }
+</style>
+</head>
+<body>
+
+<div id="splash-screen">
+  <div style="position:relative;margin-bottom:24px">
+    <div style="width:70px;height:70px;border-radius:50%;background:rgba(255,255,255,.3);position:absolute;top:-24px;left:-8px;animation:breathe 2s ease-in-out infinite"></div>
+    <span style="position:relative;font-size:64px;animation:breathe 2s ease-in-out infinite">💧</span>
+  </div>
+  <h1 style="color:#fff;font-size:28px;font-weight:700;letter-spacing:2px;margin-bottom:4px">饮水追踪</h1>
+  <p style="color:rgba(255,255,255,.8);font-size:14px">保持健康每一天</p>
+</div>
+
+<div id="toast-container"></div>
+<div id="medal-popup" class="medal-popup"><div class="medal-popup-inner" onclick="dismissMedal()"></div></div>
+
+<div id="app">
+  <!-- Login -->
+  <div id="page-login" class="page">
+    <div style="text-align:center;padding:32px 0 24px"><span style="font-size:56px">💧</span><h1 style="font-size:26px;font-weight:700;margin-top:8px">欢迎回来</h1><p style="color:var(--ts);font-size:14px;margin-top:4px">登录以继续追踪饮水</p></div>
+    <div id="login-error" style="display:none;background:#FEF2F2;color:#DC2626;padding:10px 14px;border-radius:10px;font-size:13px;margin-bottom:14px"></div>
+    <div style="margin-bottom:14px"><label>邮箱</label><input type="email" id="login-email" placeholder="请输入邮箱"></div>
+    <div style="margin-bottom:14px"><label>密码</label><input type="password" id="login-pass" placeholder="请输入密码（至少6位）"></div>
+    <button class="btn btn-primary" onclick="login()">登录</button>
+    <p style="text-align:center;margin-top:20px;font-size:14px;color:var(--ts)">还没有账号？ <a href="#" onclick="showPage('register')" style="color:var(--p);font-weight:600;text-decoration:none">立即注册</a></p>
+  </div>
+
+  <!-- Register Step 1 -->
+  <div id="page-register" class="page">
+    <div style="text-align:center;padding:24px 0 20px"><span style="font-size:48px">💧</span><h1 style="font-size:24px;font-weight:700;margin-top:8px">创建账号</h1><p id="reg-subtitle" style="color:var(--ts);font-size:14px">填写基本信息</p><div class="steps"><div class="step-dot on" id="step1-dot"></div><div class="step-dot" id="step2-dot"></div></div></div>
+    <div id="reg-error" style="display:none;background:#FEF2F2;color:#DC2626;padding:10px 14px;border-radius:10px;font-size:13px;margin-bottom:14px"></div>
+    <div id="reg-step1">
+      <div style="margin-bottom:12px"><label>用户名 *</label><input type="text" id="reg-user" placeholder="请输入用户名"></div>
+      <div style="margin-bottom:12px"><label>邮箱 *</label><input type="email" id="reg-email" placeholder="请输入邮箱"></div>
+      <div style="margin-bottom:12px"><label>密码 *</label><input type="password" id="reg-pass" placeholder="至少6位密码"></div>
+      <div style="margin-bottom:12px"><label>确认密码 *</label><input type="password" id="reg-pass2" placeholder="再次输入密码"></div>
+      <button class="btn btn-primary" onclick="regNext()">下一步</button>
+    </div>
+    <div id="reg-step2" style="display:none">
+      <div class="grid2" style="margin-bottom:12px">
+        <div><label>年龄 *</label><input type="number" id="reg-age" placeholder="年龄" min="1" max="120"></div>
+        <div><label>性别 *</label><select id="reg-gender"><option value="male">男</option><option value="female">女</option><option value="other">其他</option></select></div>
+      </div>
+      <div style="margin-bottom:12px"><label>每日运动情况 *</label><select id="reg-exercise"><option value="none">几乎不运动</option><option value="light">轻度运动（1-2天/周）</option><option value="moderate">中度运动（3-5天/周）</option><option value="heavy">高强度运动（6-7天/周）</option></select></div>
+      <div style="margin-bottom:12px"><label>体重 (kg，可选)</label><input type="number" id="reg-weight" placeholder="用于更精准的建议" step="0.1" min="20" max="300"></div>
+      <div style="display:flex;gap:12px;margin-top:16px">
+        <button class="btn btn-ghost" onclick="regPrev()" style="flex:1">上一步</button>
+        <button class="btn btn-primary" onclick="register()" style="flex:2">完成注册</button>
+      </div>
+    </div>
+    <p style="text-align:center;margin-top:20px;font-size:14px;color:var(--ts)">已有账号？ <a href="#" onclick="showPage('login')" style="color:var(--p);font-weight:600;text-decoration:none">立即登录</a></p>
+  </div>
+
+  <!-- Dashboard -->
+  <div id="page-dashboard" class="page">
+    <div id="dash-weather" style="display:none;margin-bottom:14px"></div>
+    <div class="card" id="dash-recommendation" style="margin-bottom:14px">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px"><span style="font-size:12px;font-weight:600;color:var(--ts);text-transform:uppercase;letter-spacing:1px">今日饮水建议</span><span id="dash-rec-weather" class="chip">基础推荐</span></div>
+      <div style="font-size:34px;font-weight:700;color:var(--t);margin-bottom:6px" id="dash-rec-goal">2500ml</div>
+      <div id="dash-rec-breakdown" style="display:flex;flex-wrap:wrap;gap:5px"></div>
+    </div>
+    <div style="display:flex;justify-content:center;padding:10px 0 16px">
+      <div class="ring-container" style="width:180px;height:180px">
+        <svg width="180" height="180"><circle class="ring-bg" cx="90" cy="90" r="80" stroke-width="14"/><circle id="progress-ring" cx="90" cy="90" r="80" stroke-width="14"/></svg>
+        <div style="position:absolute;text-align:center">
+          <div id="dash-current" style="font-size:30px;font-weight:700">0ml</div>
+          <div style="font-size:11px;color:var(--ts)">目标 <span id="dash-goal-text">2500ml</span></div>
+          <div id="dash-pct" style="font-size:13px;font-weight:600;color:var(--p)">0%</div>
+        </div>
+      </div>
+    </div>
+    <div class="grid4" style="margin-bottom:10px" id="quick-add-btns"></div>
+    <button class="btn btn-ghost btn-sm" style="width:100%;margin-bottom:4px" onclick="toggleCustomWater()">+ 自定义水量</button>
+    <div id="custom-water-row" style="display:none;display:flex;gap:8px;margin-bottom:14px">
+      <input type="number" id="custom-ml" placeholder="输入毫升数" min="1" max="5000" style="flex:1" onkeydown="if(event.key==='Enter')addCustomWater()">
+      <button class="btn btn-primary btn-sm" onclick="addCustomWater()">确认</button>
+    </div>
+    <a href="#" onclick="showPage('log')" style="display:block;text-align:center;font-size:13px;color:var(--p);font-weight:500;margin-bottom:16px;text-decoration:none">📝 记录更多饮品 →</a>
+    <h3 style="font-size:13px;font-weight:600;color:var(--ts);margin-bottom:10px;text-transform:uppercase;letter-spacing:.5px">今日记录</h3>
+    <div id="dash-logs" style="display:flex;flex-direction:column;gap:8px"><div style="text-align:center;padding:28px 0;color:var(--ts);font-size:13px">还没有饮水记录，开始记录吧 💧</div></div>
+  </div>
+
+  <!-- Log Water -->
+  <div id="page-log" class="page">
+    <h2 style="font-size:20px;font-weight:700;margin-bottom:16px">记录饮水</h2>
+    <div style="margin-bottom:14px"><label>饮品类型</label><div class="grid4" id="drink-types"></div></div>
+    <div style="text-align:center;font-size:13px;color:var(--ts);margin-bottom:12px">已选择: <span id="sel-drink-label" style="font-weight:600;color:var(--p)"></span></div>
+    <div style="margin-bottom:14px"><label>快速选择水量</label><div class="grid4" id="quick-volumes"></div></div>
+    <div style="margin-bottom:14px"><label>自定义水量 (ml)</label><input type="number" id="log-volume" placeholder="输入毫升数" min="1" max="5000"></div>
+    <div style="margin-bottom:14px"><label>备注 (可选)</label><input type="text" id="log-note" placeholder="如: 运动后补水"></div>
+    <button class="btn btn-primary" onclick="logWater()">记录饮水</button>
+  </div>
+
+  <!-- Medals -->
+  <div id="page-medals" class="page">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+      <h2 style="font-size:20px;font-weight:700">奖牌墙</h2>
+      <button class="btn btn-sm" style="background:linear-gradient(135deg,#FFD700,#FFA500);color:#fff;border:none;display:none" id="claim-all-btn" onclick="claimAll()">领取全部</button>
+    </div>
+    <div class="card" style="margin-bottom:16px;display:flex;align-items:center;gap:10px"><span style="font-size:22px">💰</span><span style="font-weight:600;color:var(--pd);font-size:14px">可用积分: <span id="medal-points">0</span></span></div>
+    <div class="grid3" id="medals-grid"></div>
+  </div>
+
+  <!-- Skins -->
+  <div id="page-skins" class="page">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px"><h2 style="font-size:20px;font-weight:700">皮肤商店</h2><div class="chip" style="font-size:13px">💰 <span id="skin-points">0</span> 积分</div></div>
+    <p style="font-size:13px;color:var(--ts);margin-bottom:14px">通过达成饮水目标获得奖牌积分，兑换精美皮肤主题</p>
+    <div class="grid2" id="skins-grid" style="gap:14px"></div>
+  </div>
+
+  <!-- Profile -->
+  <div id="page-profile" class="page">
+    <h2 style="font-size:20px;font-weight:700;margin-bottom:16px">个人资料</h2>
+    <div class="grid2" id="stats-cards" style="margin-bottom:20px"></div>
+    <div style="margin-bottom:12px;display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <div><label>年龄</label><input type="number" id="prof-age" min="1" max="120"></div>
+      <div><label>性别</label><select id="prof-gender"><option value="male">男</option><option value="female">女</option><option value="other">其他</option></select></div>
+    </div>
+    <div style="margin-bottom:12px"><label>每日运动</label><select id="prof-exercise"><option value="none">几乎不运动</option><option value="light">轻度运动</option><option value="moderate">中度运动</option><option value="heavy">高强度运动</option></select></div>
+    <div style="margin-bottom:12px"><label>体重 (kg)</label><input type="number" id="prof-weight" placeholder="用于更精准的建议" step="0.1"></div>
+    <div style="margin-bottom:12px"><label>位置 (天气建议)</label><button class="btn btn-ghost btn-sm" style="width:100%;margin-bottom:8px" onclick="getGeo()">📍 自动获取位置</button><div class="grid2"><input type="number" id="prof-lat" placeholder="纬度" step="any"><input type="number" id="prof-lon" placeholder="经度" step="any"></div></div>
+    <button class="btn btn-primary" onclick="saveProfile()">保存修改</button>
+    <button class="btn btn-ghost" style="margin-top:10px" onclick="showPage('settings')">⚙️ 设置和更多</button>
+  </div>
+
+  <!-- Settings -->
+  <div id="page-settings" class="page">
+    <h2 style="font-size:20px;font-weight:700;margin-bottom:16px">设置</h2>
+    <div class="card" style="margin-bottom:16px;display:flex;align-items:center;gap:14px"><div style="width:44px;height:44px;border-radius:50%;background:var(--pl);display:flex;align-items:center;justify-content:center;font-size:22px">👤</div><div><div style="font-weight:600" id="settings-username"></div><div style="font-size:13px;color:var(--ts)" id="settings-email"></div></div></div>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:20px">
+      <div class="card" onclick="exportCSV()" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center"><span>📊 导出饮水数据</span><span style="font-size:13px;color:var(--ts)">CSV ›</span></div>
+      <div class="card" onclick="showPage('skins')" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center"><span>🎨 皮肤商店</span><span style="font-size:13px;color:var(--ts)">›</span></div>
+    </div>
+    <button class="btn btn-danger" onclick="logout()">退出登录</button>
+    <p style="text-align:center;margin-top:20px;font-size:11px;color:var(--ts)">饮水追踪 v1.0 · 保持健康每一天 💧</p>
+  </div>
+
+  <!-- Bottom Nav -->
+  <nav id="bottom-nav">
+    <button onclick="showPage('dashboard')" data-page="dashboard"><span>🏠</span>首页</button>
+    <button onclick="showPage('log')" data-page="log"><span>➕</span>记录</button>
+    <button onclick="showPage('medals')" data-page="medals"><span>🏅</span>奖牌</button>
+    <button onclick="showPage('skins')" data-page="skins"><span>🎨</span>皮肤</button>
+    <button onclick="showPage('profile')" data-page="profile"><span>👤</span>我的</button>
+  </nav>
+</div>
+
+<script>
+// ==================== DATA LAYER (localStorage) ====================
+const DB = {
+  get(key) { try { return JSON.parse(localStorage.getItem('wt_'+key)); } catch(e) { return null; } },
+  set(key, val) { localStorage.setItem('wt_'+key, JSON.stringify(val)); },
+  remove(key) { localStorage.removeItem('wt_'+key); }
+};
+
+function getUsers() { return DB.get('users') || {}; }
+function saveUsers(u) { DB.set('users', u); }
+function currentUser() { const id = DB.get('currentUser'); if (!id) return null; const users = getUsers(); return users[id] || null; }
+function saveCurrentUser(u) { const users = getUsers(); users[u.id] = u; saveUsers(users); DB.set('currentUser', u.id); }
+function getLogs(uid) { return DB.get('logs_'+uid) || []; }
+function saveLogs(uid, logs) { DB.set('logs_'+uid, logs); }
+function getSummaries(uid) { return DB.get('summaries_'+uid) || {}; }
+function saveSummaries(uid, s) { DB.set('summaries_'+uid, s); }
+function getMedals(uid) { return DB.get('userMedals_'+uid) || {}; }
+function saveMedals(uid, m) { DB.set('userMedals_'+uid, m); }
+function getSkinData(uid) { return DB.get('skinData_'+uid) || { owned: ['default'], active: 'default' }; }
+function saveSkinData(uid, d) { DB.set('skinData_'+uid, d); }
+function getWeatherCache(uid) { const c = DB.get('weather_'+uid); if (!c) return null; if (c.date !== today()) return null; return c; }
+function saveWeatherCache(uid, w) { DB.set('weather_'+uid, w); }
+
+// ==================== CONSTANTS ====================
+const DRINK_TYPES = [
+  { v:'water', l:'饮用水', i:'💧' }, { v:'milk', l:'牛奶', i:'🥛' }, { v:'tea', l:'茶', i:'🍵' },
+  { v:'coffee', l:'咖啡', i:'☕' }, { v:'juice', l:'果汁', i:'🧃' }, { v:'sports_drink', l:'运动饮料', i:'⚡' },
+  { v:'functional', l:'功能饮料', i:'🧪' }, { v:'other', l:'其他', i:'🥤' }
+];
+const QUICK_VOLUMES = [100,200,300,500];
+const COMMON_VOLUMES = [100,150,200,250,300,350,500];
+const MEDAL_DEFS = [
+  { code:'daily_goal_1', name:'首次达标', desc:'第一次完成每日饮水目标', icon:'💧', cat:'daily', type:'daily_goal', val:{times:1}, pts:1 },
+  { code:'streak_3', name:'三日连击', desc:'连续3天达成饮水目标', icon:'🔥', cat:'streak', type:'streak', val:{days:3}, pts:2 },
+  { code:'streak_7', name:'周冠军', desc:'连续7天达成饮水目标', icon:'⭐', cat:'streak', type:'streak', val:{days:7}, pts:5 },
+  { code:'streak_30', name:'月度传奇', desc:'连续30天达成饮水目标', icon:'👑', cat:'streak', type:'streak', val:{days:30}, pts:20 },
+  { code:'variety_3', name:'饮品探索者', desc:'一天内喝过3种不同类型饮品', icon:'🧃', cat:'variety', type:'variety', val:{types:3}, pts:2 },
+  { code:'variety_5', name:'饮品大师', desc:'一天内喝过5种不同类型饮品', icon:'🍵', cat:'variety', type:'variety', val:{types:5}, pts:5 },
+  { code:'morning', name:'晨间补水', desc:'在早上9点前记录饮水', icon:'🌅', cat:'daily', type:'morning', val:{hour:9}, pts:1 },
+  { code:'total_10L', name:'十升里程碑', desc:'累计饮水达到10升', icon:'🪣', cat:'milestone', type:'total', val:{liters:10}, pts:3 },
+  { code:'total_50L', name:'五十升达人', desc:'累计饮水达到50升', icon:'🚰', cat:'milestone', type:'total', val:{liters:50}, pts:10 },
+  { code:'total_100L', name:'百升至尊', desc:'累计饮水达到100升', icon:'🏆', cat:'milestone', type:'total', val:{liters:100}, pts:20 },
+  { code:'perfect_week', name:'完美一周', desc:'周一到周日每天都达标', icon:'💎', cat:'milestone', type:'perfect_week', val:{}, pts:10 },
+  { code:'early_bird', name:'早起鸟儿', desc:'在早上7点前记录饮水', icon:'🐦', cat:'daily', type:'morning', val:{hour:7}, pts:3 },
+  { code:'night_owl', name:'夜猫子', desc:'在晚上10点后记录饮水', icon:'🦉', cat:'daily', type:'night', val:{hour:22}, pts:1 },
+];
+const SKIN_DEFS = [
+  { code:'default', name:'天空蓝', desc:'清新淡蓝，如晴空万里', color:'#0EA5E9', color2:'#E0F2FE', cost:0 },
+  { code:'sunset', name:'落日橙', desc:'温暖橙粉，如夕阳余晖', color:'#F97316', color2:'#FED7AA', cost:5 },
+  { code:'forest', name:'森林绿', desc:'自然翠绿，如林间清泉', color:'#10B981', color2:'#D1FAE5', cost:8 },
+  { code:'midnight', name:'午夜黑', desc:'深邃暗色，护眼舒适', color:'#1E293B', color2:'#334155', cost:12 },
+  { code:'ocean', name:'海洋蓝', desc:'深邃蔚蓝，如大海般沉静', color:'#6366F1', color2:'#E0E7FF', cost:15 },
+];
+
+// ==================== UTILS ====================
+function today() { return new Date().toISOString().split('T')[0]; }
+function fmtVol(ml) { return ml>=1000 ? (ml/1000).toFixed(1)+'L' : ml+'ml'; }
+function fmtTime(ts) { const d=new Date(ts); return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
+function pct(curr, goal) { return goal ? Math.min(100,Math.round(curr/goal*100)) : 0; }
+function uid() { return 'u'+Date.now()+Math.random().toString(36).slice(2,8); }
+
+// ==================== TOAST ====================
+function toast(msg, type) {
+  const c = document.getElementById('toast-container');
+  const d = document.createElement('div');
+  d.className = 'toast toast-'+(type||'info');
+  d.textContent = msg;
+  d.onclick = () => d.remove();
+  c.appendChild(d);
+  setTimeout(() => { d.style.opacity='0'; d.style.transition='opacity .3s'; setTimeout(()=>d.remove(),300); }, 2800);
+}
+
+// ==================== MEDAL POPUP ====================
+let medalQueue = [];
+function showMedalPopup(medal) {
+  medalQueue.push(medal);
+  if (medalQueue.length === 1) processMedalQueue();
+}
+function processMedalQueue() {
+  if (medalQueue.length === 0) return;
+  const medal = medalQueue.shift();
+  const el = document.getElementById('medal-popup');
+  el.querySelector('.medal-popup-inner').innerHTML = `<span style="font-size:36px;filter:drop-shadow(0 2px 4px rgba(0,0,0,.2))">🏆</span><div><div style="font-size:15px;font-weight:700">获得奖牌!</div><div style="font-size:13px;font-weight:500;opacity:.9">${medal.icon} ${medal.name}</div></div>`;
+  el.classList.add('show');
+  setTimeout(() => { el.classList.remove('show'); setTimeout(processMedalQueue, 400); }, 3500);
+}
+function dismissMedal() {
+  document.getElementById('medal-popup').classList.remove('show');
+  setTimeout(processMedalQueue, 400);
+}
+
+// ==================== NAVIGATION ====================
+let currentPage = '';
+function showPage(name) {
+  const user = currentUser();
+  const protectedPages = ['dashboard','log','medals','skins','profile','settings'];
+  if (protectedPages.includes(name) && !user) { showPage('login'); return; }
+
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  const page = document.getElementById('page-'+name);
+  if (page) { page.classList.add('active'); currentPage = name; }
+
+  // Nav highlight
+  document.querySelectorAll('#bottom-nav button').forEach(b => b.classList.remove('active'));
+  const navBtn = document.querySelector(`#bottom-nav button[data-page="${name}"]`);
+  if (navBtn) navBtn.classList.add('active');
+
+  // Show/hide nav
+  document.getElementById('bottom-nav').style.display = protectedPages.includes(name) ? 'flex' : 'none';
+
+  // Load data
+  if (name === 'dashboard') loadDashboard();
+  if (name === 'log') initLogPage();
+  if (name === 'medals') loadMedals();
+  if (name === 'skins') loadSkins();
+  if (name === 'profile') loadProfile();
+  if (name === 'settings') loadSettings();
+}
+
+// ==================== AUTH ====================
+function login() {
+  const email = document.getElementById('login-email').value.trim();
+  const pass = document.getElementById('login-pass').value;
+  const errEl = document.getElementById('login-error');
+  if (!email || !pass) { errEl.style.display='block'; errEl.textContent='请输入邮箱和密码'; return; }
+  const users = getUsers();
+  let found = null;
+  for (const id in users) { if (users[id].email === email) { found = users[id]; break; } }
+  if (!found) { errEl.style.display='block'; errEl.textContent='邮箱未注册'; return; }
+  // Simple password check (in production use proper hashing)
+  if (btoa(pass) !== found.password_hash) { errEl.style.display='block'; errEl.textContent='密码错误'; return; }
+  DB.set('currentUser', found.id);
+  applySkin();
+  showPage('dashboard');
+  toast('登录成功 👋', 'success');
+}
+
+function regNext() {
+  const errEl = document.getElementById('reg-error');
+  const user = document.getElementById('reg-user').value.trim();
+  const email = document.getElementById('reg-email').value.trim();
+  const pass = document.getElementById('reg-pass').value;
+  const pass2 = document.getElementById('reg-pass2').value;
+  if (!user||!email||!pass) { errEl.style.display='block'; errEl.textContent='请填写所有必填字段'; return; }
+  if (pass.length < 6) { errEl.style.display='block'; errEl.textContent='密码至少6位'; return; }
+  if (pass !== pass2) { errEl.style.display='block'; errEl.textContent='两次密码不一致'; return; }
+  // Check unique
+  const users = getUsers();
+  for (const id in users) {
+    if (users[id].email === email) { errEl.style.display='block'; errEl.textContent='邮箱已被注册'; return; }
+    if (users[id].username === user) { errEl.style.display='block'; errEl.textContent='用户名已被使用'; return; }
+  }
+  errEl.style.display='none';
+  document.getElementById('reg-step1').style.display='none';
+  document.getElementById('reg-step2').style.display='block';
+  document.getElementById('reg-subtitle').textContent = '完善个人资料';
+  document.getElementById('step1-dot').classList.remove('on');
+  document.getElementById('step2-dot').classList.add('on');
+}
+function regPrev() {
+  document.getElementById('reg-step1').style.display='block';
+  document.getElementById('reg-step2').style.display='none';
+  document.getElementById('reg-subtitle').textContent = '填写基本信息';
+  document.getElementById('step1-dot').classList.add('on');
+  document.getElementById('step2-dot').classList.remove('on');
+  document.getElementById('reg-error').style.display='none';
+}
+async function register() {
+  const user = document.getElementById('reg-user').value.trim();
+  const email = document.getElementById('reg-email').value.trim();
+  const pass = document.getElementById('reg-pass').value;
+  const age = parseInt(document.getElementById('reg-age').value) || 25;
+  const gender = document.getElementById('reg-gender').value;
+  const exercise = document.getElementById('reg-exercise').value;
+  const weight = document.getElementById('reg-weight').value ? parseFloat(document.getElementById('reg-weight').value) : null;
+  if (!age || age < 1 || age > 120) { document.getElementById('reg-error').style.display='block'; document.getElementById('reg-error').textContent='请输入有效年龄'; return; }
+
+  // Get geolocation
+  let lat = null, lon = null;
+  if (navigator.geolocation) {
+    try { const pos = await new Promise((res,rej) => navigator.geolocation.getCurrentPosition(res,rej,{timeout:5000}));
+      lat = pos.coords.latitude; lon = pos.coords.longitude; } catch(e) {}
+  }
+  const id = uid();
+  const newUser = { id, username:user, email, password_hash:btoa(pass), age, gender, daily_exercise:exercise, weight_kg:weight, location_lat:lat||39.9042, location_lon:lon||116.4074, active_skin:'default', created_at:new Date().toISOString() };
+  const users = getUsers();
+  users[id] = newUser;
+  saveUsers(users);
+  DB.set('currentUser', id);
+  // Give default skin
+  saveSkinData(id, { owned:['default'], active:'default' });
+  applySkin();
+  showPage('dashboard');
+  toast('注册成功! 🎉', 'success');
+}
+
+function logout() {
+  DB.remove('currentUser');
+  document.documentElement.className = '';
+  showPage('login');
+  toast('已退出登录', 'info');
+}
+
+// ==================== WEATHER & RECOMMENDATION ====================
+async function getWeather(user) {
+  if (!user.location_lat || !user.location_lon) return null;
+  const cached = getWeatherCache(user.id);
+  if (cached) return cached;
+  try {
+    const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${user.location_lat}&longitude=${user.location_lon}&current=temperature_2m,relative_humidity_2m,weather_code&daily=uv_index_max&timezone=auto&forecast_days=1`);
+    const data = await res.json();
+    const w = { temperature_c:data.current.temperature_2m, humidity_pct:data.current.relative_humidity_2m, uv_index:data.daily.uv_index_max[0], weather_code:data.current.weather_code, date:today() };
+    saveWeatherCache(user.id, w);
+    return w;
+  } catch(e) { return null; }
+}
+function weatherDesc(code) {
+  const m = {0:'晴朗 ☀️',1:'大部晴朗 🌤️',2:'多云 ⛅',3:'阴天 ☁️',45:'雾 🌫️',51:'小雨 🌦️',53:'中雨 🌧️',55:'大雨 🌧️',61:'小雨 🌦️',63:'中雨 🌧️',65:'大雨 🌧️',71:'小雪 ❄️',73:'中雪 ❄️',75:'大雪 ❄️',80:'阵雨 ⛈️',95:'雷暴 ⚡'};
+  return m[code]||'未知';
+}
+function calcRecommendation(user, weather) {
+  let base = user.gender === 'male' ? 2500 : user.gender === 'female' ? 2000 : 2200;
+  if (user.age < 14) base = user.weight_kg ? user.weight_kg*35 : 1800;
+  if (user.weight_kg) base = Math.round((base + user.weight_kg*33)/2);
+  const breakdown = [{ factor:'基础建议', ml:base }];
+  let wAdj = 0;
+  if (weather) {
+    const t = weather.temperature_c, h = weather.humidity_pct, uv = weather.uv_index;
+    if (t>35) { wAdj+=600; breakdown.push({factor:'高温 (>35°C)',ml:600}); }
+    else if (t>30) { wAdj+=400; breakdown.push({factor:'高温 (>30°C)',ml:400}); }
+    else if (t>25) { wAdj+=200; breakdown.push({factor:'较热 (>25°C)',ml:200}); }
+    else if (t<10) { wAdj+=150; breakdown.push({factor:'寒冷天气',ml:150}); }
+    if (h<30) { wAdj+=200; breakdown.push({factor:'空气干燥',ml:200}); }
+    if (uv>7) { wAdj+=300; breakdown.push({factor:'强紫外线',ml:300}); }
+    else if (uv>5) { wAdj+=150; breakdown.push({factor:'中高紫外线',ml:150}); }
+  }
+  let eAdj = 0;
+  switch(user.daily_exercise) {
+    case 'light': eAdj=300; breakdown.push({factor:'轻度运动',ml:300}); break;
+    case 'moderate': eAdj=500; breakdown.push({factor:'中度运动',ml:500}); break;
+    case 'heavy': eAdj=800; breakdown.push({factor:'高强度运动',ml:800}); break;
+  }
+  return { recommended_ml:base+wAdj+eAdj, breakdown, has_weather:!!weather, weather };
+}
+
+// ==================== DASHBOARD ====================
+async function loadDashboard() {
+  const user = currentUser(); if (!user) return;
+  const weather = await getWeather(user);
+  const rec = calcRecommendation(user, weather);
+
+  // Weather bar
+  const wEl = document.getElementById('dash-weather');
+  if (weather) {
+    wEl.style.display='flex';
+    wEl.innerHTML = `<div class="card" style="display:flex;align-items:center;gap:10px;font-size:13px;font-weight:500;padding:10px 14px;background:var(--pl);color:var(--pd)"><span style="font-size:18px">${weatherDesc(weather.weather_code).split(' ')[1]||'☀️'}</span><span>${weather.temperature_c}°C</span><span style="opacity:.5">|</span><span>💧 ${weather.humidity_pct}%</span><span style="opacity:.5">|</span><span>☀️ UV ${weather.uv_index}</span></div>`;
+  } else { wEl.style.display='none'; }
+
+  // Recommendation
+  document.getElementById('dash-rec-weather').textContent = weather ? weatherDesc(weather.weather_code) : '基础推荐';
+  document.getElementById('dash-rec-goal').textContent = fmtVol(rec.recommended_ml);
+  document.getElementById('dash-rec-breakdown').innerHTML = rec.breakdown.map(b => `<span class="chip">${b.factor}: +${fmtVol(b.ml)}</span>`).join('');
+
+  // Today's data
+  const logs = getLogs(user.id).filter(l => l.logged_at.split('T')[0] === today());
+  const total = logs.reduce((s,l) => s+l.volume_ml, 0);
+  const goal = rec.recommended_ml;
+  const progress = pct(total, goal);
+  const isDone = progress >= 100;
+
+  // Update summaries
+  const summaries = getSummaries(user.id);
+  const types = [...new Set(logs.map(l=>l.drink_type))];
+  summaries[today()] = { total_ml:total, goal_ml:goal, goal_reached:isDone?1:0, drink_types:types };
+  saveSummaries(user.id, summaries);
+
+  // Progress ring
+  const r = 80, circ = 2*Math.PI*r;
+  document.getElementById('progress-ring').setAttribute('stroke-dasharray', circ);
+  document.getElementById('progress-ring').setAttribute('stroke-dashoffset', circ - (Math.min(100,progress)/100)*circ);
+  document.getElementById('progress-ring').className = isDone ? 'ring-fg ring-done' : 'ring-fg';
+  document.getElementById('dash-current').textContent = fmtVol(total);
+  document.getElementById('dash-goal-text').textContent = fmtVol(goal);
+  document.getElementById('dash-pct').textContent = progress+'%';
+  document.getElementById('dash-pct').style.color = isDone ? '#10B981' : 'var(--p)';
+
+  // Quick add buttons
+  document.getElementById('quick-add-btns').innerHTML = QUICK_VOLUMES.map(v =>
+    `<button class="btn btn-ghost" style="padding:12px 2px;font-size:14px;font-weight:600" onclick="quickAdd(${v})">+${v}ml</button>`
+  ).join('');
+
+  // Logs list
+  const logsEl = document.getElementById('dash-logs');
+  if (logs.length === 0) {
+    logsEl.innerHTML = '<div style="text-align:center;padding:28px 0;color:var(--ts);font-size:13px">还没有饮水记录，开始记录吧 💧</div>';
+  } else {
+    logsEl.innerHTML = logs.reverse().map(l => {
+      const drink = DRINK_TYPES.find(d=>d.v===l.drink_type);
+      return `<div class="card" style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px">
+        <div style="display:flex;align-items:center;gap:10px"><span style="font-size:22px">${drink?.i||'🥤'}</span><div><div style="font-size:14px;font-weight:600">${drink?.l||l.drink_type}</div><div style="font-size:11px;color:var(--ts)">${fmtTime(l.logged_at)}</div></div></div>
+        <div style="display:flex;align-items:center;gap:6px"><span style="font-size:16px;font-weight:700;color:var(--p)">${fmtVol(l.volume_ml)}</span><span style="opacity:.4;cursor:pointer;font-size:14px" onclick="delLog(event,'${l.id}')">✕</span></div>
+      </div>`;
+    }).join('');
+  }
+
+  // Check medals
+  checkAndAwardMedals(user.id);
+}
+
+async function quickAdd(ml) {
+  await addWaterLog('water', ml);
+  showPage('dashboard');
+}
+
+function toggleCustomWater() {
+  const row = document.getElementById('custom-water-row');
+  row.style.display = row.style.display === 'none' ? 'flex' : 'none';
+  if (row.style.display === 'flex') document.getElementById('custom-ml').focus();
+}
+
+async function addCustomWater() {
+  const ml = parseInt(document.getElementById('custom-ml').value);
+  if (!ml || ml<=0 || ml>5000) { toast('请输入有效水量 (1-5000ml)', 'error'); return; }
+  await addWaterLog('water', ml);
+  document.getElementById('custom-ml').value = '';
+  document.getElementById('custom-water-row').style.display = 'none';
+  showPage('dashboard');
+}
+
+async function addWaterLog(drinkType, volumeMl, note) {
+  const user = currentUser(); if (!user) return;
+  const log = { id: uid(), user_id:user.id, drink_type:drinkType, volume_ml:volumeMl, logged_at:new Date().toISOString(), note:note||null };
+  const logs = getLogs(user.id);
+  logs.push(log);
+  saveLogs(user.id, logs);
+  toast(`已记录 ${DRINK_TYPES.find(d=>d.v===drinkType)?.l||'饮品'} ${volumeMl}ml`, 'success');
+  // Check medals after a short delay
+  setTimeout(() => {
+    const newMedals = checkAndAwardMedals(user.id);
+    newMedals.forEach(m => showMedalPopup(m));
+  }, 300);
+  return log;
+}
+
+async function delLog(e, logId) {
+  e.stopPropagation();
+  const user = currentUser(); if (!user) return;
+  let logs = getLogs(user.id);
+  logs = logs.filter(l => l.id !== logId);
+  saveLogs(user.id, logs);
+  toast('已删除记录', 'info');
+  showPage('dashboard');
+}
+
+// ==================== LOG PAGE ====================
+let selDrinkType = 'water';
+let selVolume = '';
+
+function initLogPage() {
+  document.getElementById('drink-types').innerHTML = DRINK_TYPES.map(d =>
+    `<button class="btn btn-ghost" style="display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px;font-size:11px;font-weight:500;border:2px solid ${selDrinkType===d.v?'var(--p)':'var(--b)'};background:${selDrinkType===d.v?'var(--pl)':'var(--s)'}" onclick="selectDrinkType('${d.v}')"><span style="font-size:22px">${d.i}</span>${d.l}</button>`
+  ).join('');
+  updateDrinkLabel();
+  document.getElementById('quick-volumes').innerHTML = COMMON_VOLUMES.map(v =>
+    `<button class="btn btn-ghost" style="padding:10px;font-size:14px;font-weight:600;border:2px solid ${selVolume===String(v)?'var(--p)':'var(--b)'};background:${selVolume===String(v)?'var(--pl)':'var(--s)'}" onclick="selectVolume('${v}')">${v}ml</button>`
+  ).join('');
+  document.getElementById('log-volume').value = selVolume;
+}
+
+function selectDrinkType(v) {
+  selDrinkType = v;
+  initLogPage();
+}
+
+function selectVolume(v) {
+  selVolume = v;
+  document.getElementById('log-volume').value = v;
+  initLogPage();
+}
+
+function updateDrinkLabel() {
+  const d = DRINK_TYPES.find(d=>d.v===selDrinkType);
+  document.getElementById('sel-drink-label').textContent = d ? d.i+' '+d.l : '';
+}
+
+async function logWater() {
+  const user = currentUser(); if (!user) { showPage('login'); return; }
+  const ml = parseInt(document.getElementById('log-volume').value);
+  if (!ml || ml<=0 || ml>5000) { toast('请输入有效饮水量', 'error'); return; }
+  const note = document.getElementById('log-note').value.trim();
+  await addWaterLog(selDrinkType, ml, note);
+  selVolume = '';
+  document.getElementById('log-volume').value = '';
+  document.getElementById('log-note').value = '';
+  showPage('dashboard');
+}
+
+// ==================== MEDALS ====================
+function checkAndAwardMedals(uid) {
+  const user = currentUser(); if (!user || user.id !== uid) return [];
+  const earned = getMedals(uid);
+  const logs = getLogs(uid);
+  const summaries = getSummaries(uid);
+  const todaySummary = summaries[today()] || { total_ml:0, goal_ml:2500, goal_reached:0, drink_types:[] };
+  const totalMlAll = logs.reduce((s,l)=>s+l.volume_ml,0);
+  const newMedals = [];
+
+  for (const medal of MEDAL_DEFS) {
+    if (earned[medal.code]) continue;
+    let got = false;
+    switch(medal.type) {
+      case 'daily_goal':
+        got = Object.values(summaries).filter(s=>s.goal_reached).length >= medal.val.times;
+        break;
+      case 'streak': {
+        const dates = Object.keys(summaries).sort().reverse();
+        let streak = 0, d = new Date(today());
+        if (todaySummary.goal_reached === 0) d.setDate(d.getDate()-1);
+        while (true) {
+          const ds = d.toISOString().split('T')[0];
+          if (summaries[ds] && summaries[ds].goal_reached) { streak++; d.setDate(d.getDate()-1); }
+          else break;
+        }
+        got = streak >= medal.val.days;
+        break;
+      }
+      case 'variety':
+        got = todaySummary.drink_types.length >= medal.val.types;
+        break;
+      case 'morning': {
+        const todayLogs = logs.filter(l => l.logged_at.split('T')[0] === today());
+        got = todayLogs.some(l => new Date(l.logged_at).getHours() < medal.val.hour);
+        break;
+      }
+      case 'night': {
+        const todayLogs = logs.filter(l => l.logged_at.split('T')[0] === today());
+        got = todayLogs.some(l => new Date(l.logged_at).getHours() >= medal.val.hour);
+        break;
+      }
+      case 'total':
+        got = totalMlAll >= medal.val.liters * 1000;
+        break;
+      case 'perfect_week': {
+        const dateSet = new Set(Object.entries(summaries).filter(([,s])=>s.goal_reached).map(([d])=>d));
+        for (const d of Object.keys(summaries)) {
+          const dt = new Date(d);
+          if (dt.getDay() !== 1) continue;
+          let all = true;
+          for (let i=0;i<7;i++) { const dd=new Date(dt);dd.setDate(dd.getDate()+i); if(!dateSet.has(dd.toISOString().split('T')[0])){all=false;break;} }
+          if (all) { got=true; break; }
+        }
+        break;
+      }
+    }
+    if (got) {
+      earned[medal.code] = { earned_at:new Date().toISOString(), claimed:0 };
+      newMedals.push(medal);
+    }
+  }
+
+  if (newMedals.length > 0) saveMedals(uid, earned);
+  return newMedals;
+}
+
+function loadMedals() {
+  const user = currentUser(); if (!user) return;
+  const earned = getMedals(user.id);
+  // Claim all button
+  const unclaimed = Object.entries(earned).filter(([,v])=>!v.claimed);
+  const claimBtn = document.getElementById('claim-all-btn');
+  if (unclaimed.length > 0) { claimBtn.style.display='inline-block'; claimBtn.textContent = `领取全部 (${unclaimed.length})`; }
+  else claimBtn.style.display = 'none';
+
+  // Points
+  const points = calcAvailablePoints(user.id);
+  document.getElementById('medal-points').textContent = points;
+
+  // Grid
+  document.getElementById('medals-grid').innerHTML = MEDAL_DEFS.map(m => {
+    const e = earned[m.code];
+    const isEarned = !!e;
+    return `<div style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 8px;border-radius:16px;border:1px solid var(--b);background:${isEarned?'var(--s)':'var(--bg)'};opacity:${isEarned?1:.45};position:relative;transition:all .2s">
+      ${isEarned&&!e.claimed?'<div style="position:absolute;top:-5px;right:-5px;width:10px;height:10px;border-radius:50%;background:#EF4444;border:2px solid #fff"></div>':''}
+      <span style="font-size:30px;filter:${isEarned?'none':'grayscale(1)'}">${m.icon}</span>
+      <div style="font-size:11px;font-weight:600;text-align:center">${m.name}</div>
+      <div style="font-size:10px;color:var(--ts);text-align:center;line-height:1.2">${m.desc}</div>
+      <div style="font-size:9px;font-weight:600;padding:1px 8px;border-radius:10px;background:${isEarned?'#10B981':'var(--b)'};color:${isEarned?'#fff':'var(--ts)'}">${m.pts} 积分</div>
+    </div>`;
+  }).join('');
+}
+
+function calcAvailablePoints(uid) {
+  const earned = getMedals(uid);
+  const skinData = getSkinData(uid);
+  const earnedPts = MEDAL_DEFS.filter(m => earned[m.code]).reduce((s,m) => s+m.pts, 0);
+  const spentPts = SKIN_DEFS.filter(s => skinData.owned.includes(s.code)).reduce((s,sk) => s+sk.cost, 0);
+  return earnedPts - spentPts;
+}
+
+function claimAll() {
+  const user = currentUser(); if (!user) return;
+  const earned = getMedals(user.id);
+  let count = 0;
+  for (const k in earned) { if (!earned[k].claimed) { earned[k].claimed = 1; count++; } }
+  saveMedals(user.id, earned);
+  toast(`已领取 ${count} 枚奖牌!`, 'success');
+  loadMedals();
+}
+
+// ==================== SKINS ====================
+function loadSkins() {
+  const user = currentUser(); if (!user) return;
+  const skinData = getSkinData(user.id);
+  const points = calcAvailablePoints(user.id);
+  document.getElementById('skin-points').textContent = points;
+
+  document.getElementById('skins-grid').innerHTML = SKIN_DEFS.map(s => {
+    const owned = skinData.owned.includes(s.code);
+    const isActive = skinData.active === s.code;
+    const canBuy = points >= s.cost;
+    return `<div style="border-radius:20px;overflow:hidden;border:1px solid var(--b);background:var(--s)">
+      <div class="skin-preview" style="background:linear-gradient(135deg,${s.color},${s.color2})"><span style="font-size:28px">💧</span>
+        ${isActive?'<span class="skin-badge" style="background:rgba(255,255,255,.9);color:'+s.color+'">使用中</span>':owned?'<span class="skin-badge" style="background:rgba(0,0,0,.6);color:#fff">已拥有</span>':''}
+      </div>
+      <div style="padding:12px"><div style="font-size:14px;font-weight:700;margin-bottom:2px">${s.name}</div><div style="font-size:11px;color:var(--ts);margin-bottom:10px">${s.desc}</div>
+      ${isActive ? '<div style="padding:9px;border-radius:10px;background:var(--pl);color:var(--pd);font-size:12px;font-weight:600;text-align:center">✅ 当前皮肤</div>' :
+        owned ? `<button class="btn btn-ghost btn-sm" style="width:100%" onclick="activateSkin('${s.code}')">启用此皮肤</button>` :
+        `<button class="btn btn-sm" style="width:100%;background:${canBuy?'var(--p)':'var(--b)'};color:${canBuy?'#fff':'var(--ts)'};border:none" onclick="purchaseSkin('${s.code}')" ${canBuy?'':'disabled'}>${canBuy ? '🛒 兑换 ('+s.cost+' 积分)' : '积分不足 ('+s.cost+')'}</button>`
+      }</div>
+    </div>`;
+  }).join('');
+}
+
+function purchaseSkin(code) {
+  const user = currentUser(); if (!user) return;
+  const skin = SKIN_DEFS.find(s=>s.code===code);
+  const points = calcAvailablePoints(user.id);
+  if (points < skin.cost) { toast('积分不足!', 'error'); return; }
+  const skinData = getSkinData(user.id);
+  skinData.owned.push(code);
+  saveSkinData(user.id, skinData);
+  toast(`成功兑换「${skin.name}」皮肤! 🎉`, 'success');
+  loadSkins();
+}
+
+function activateSkin(code) {
+  const user = currentUser(); if (!user) return;
+  const skinData = getSkinData(user.id);
+  skinData.active = code;
+  saveSkinData(user.id, skinData);
+  applySkin();
+  toast('皮肤已切换 ✨', 'success');
+  loadSkins();
+}
+
+function applySkin() {
+  const user = currentUser();
+  document.documentElement.className = '';
+  if (user) {
+    const skinData = getSkinData(user.id);
+    if (skinData.active && skinData.active !== 'default') {
+      document.documentElement.classList.add('skin-'+skinData.active);
+    }
+  }
+}
+
+// ==================== PROFILE ====================
+function loadProfile() {
+  const user = currentUser(); if (!user) return;
+  document.getElementById('prof-age').value = user.age||'';
+  document.getElementById('prof-gender').value = user.gender||'male';
+  document.getElementById('prof-exercise').value = user.daily_exercise||'none';
+  document.getElementById('prof-weight').value = user.weight_kg||'';
+  document.getElementById('prof-lat').value = user.location_lat||'';
+  document.getElementById('prof-lon').value = user.location_lon||'';
+
+  // Stats
+  const logs = getLogs(user.id);
+  const totalMl = logs.reduce((s,l)=>s+l.volume_ml,0);
+  const summaries = getSummaries(user.id);
+  const totalDays = Object.values(summaries).filter(s=>s.total_ml>0).length;
+
+  // Streak
+  let currentStreak = 0, longestStreak = 0, tempStreak = 0;
+  const sortedDates = Object.keys(summaries).sort();
+  for (const d of sortedDates) {
+    if (summaries[d].goal_reached) { tempStreak++; if (tempStreak>longestStreak) longestStreak=tempStreak; }
+    else tempStreak = 0;
+  }
+  // Current streak
+  const todaySummary = summaries[today()];
+  if (todaySummary && todaySummary.goal_reached) {
+    let d = new Date(today());
+    while (true) {
+      const ds = d.toISOString().split('T')[0];
+      if (summaries[ds] && summaries[ds].goal_reached) { currentStreak++; d.setDate(d.getDate()-1); }
+      else break;
+    }
+  }
+
+  document.getElementById('stats-cards').innerHTML = [
+    {label:'累计饮水', value:(totalMl/1000).toFixed(1)+'L'},
+    {label:'记录天数', value:totalDays+' 天'},
+    {label:'当前连续', value:currentStreak+' 天'},
+    {label:'最长连续', value:longestStreak+' 天'},
+  ].map(s=>`<div class="card" style="text-align:center;padding:12px"><div style="font-size:22px;font-weight:700;color:var(--p)">${s.value}</div><div style="font-size:10px;color:var(--ts);margin-top:2px">${s.label}</div></div>`).join('');
+}
+
+function saveProfile() {
+  const user = currentUser(); if (!user) return;
+  user.age = parseInt(document.getElementById('prof-age').value)||25;
+  user.gender = document.getElementById('prof-gender').value;
+  user.daily_exercise = document.getElementById('prof-exercise').value;
+  user.weight_kg = document.getElementById('prof-weight').value ? parseFloat(document.getElementById('prof-weight').value) : null;
+  user.location_lat = document.getElementById('prof-lat').value ? parseFloat(document.getElementById('prof-lat').value) : null;
+  user.location_lon = document.getElementById('prof-lon').value ? parseFloat(document.getElementById('prof-lon').value) : null;
+  saveCurrentUser(user);
+  toast('资料已更新', 'success');
+}
+
+function getGeo() {
+  if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(pos => {
+      document.getElementById('prof-lat').value = pos.coords.latitude;
+      document.getElementById('prof-lon').value = pos.coords.longitude;
+      toast('位置已获取', 'success');
+    }, () => toast('无法获取位置', 'error'), { timeout:5000 });
+  }
+}
+
+// ==================== SETTINGS ====================
+function loadSettings() {
+  const user = currentUser(); if (!user) return;
+  document.getElementById('settings-username').textContent = user.username;
+  document.getElementById('settings-email').textContent = user.email;
+}
+
+function exportCSV() {
+  const user = currentUser(); if (!user) return;
+  const summaries = getSummaries(user.id);
+  let csv = '日期,饮水量(ml),目标(ml),达标\n';
+  for (const [date, s] of Object.entries(summaries).sort()) {
+    csv += `${date},${s.total_ml},${s.goal_ml},${s.goal_reached?'是':'否'}\n`;
+  }
+  const blob = new Blob(['﻿'+csv], {type:'text/csv;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `饮水记录_${today()}.csv`; a.click();
+  URL.revokeObjectURL(url);
+  toast('数据已导出', 'success');
+}
+
+// ==================== INIT ====================
+function init() {
+  // Splash
+  setTimeout(() => {
+    document.getElementById('splash-screen').classList.add('hide');
+    const user = currentUser();
+    if (user) { applySkin(); showPage('dashboard'); }
+    else showPage('login');
+  }, 2200);
+
+  // Show splash first
+  document.querySelectorAll('#bottom-nav button').forEach(b => b.style.display = 'none');
+  document.getElementById('bottom-nav').style.display = 'none';
+
+  // Volume input sync
+  document.getElementById('log-volume').addEventListener('input', function() {
+    selVolume = this.value;
+    initLogPage();
+  });
+}
+
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
